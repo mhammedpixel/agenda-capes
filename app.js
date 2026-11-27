@@ -23,7 +23,7 @@
   };
 
   const S = {
-    view: "month",
+    view: "week", // vue affichée à chaque ouverture du site
     cursor: startOfDay(new Date()),
     selected: ymd(new Date()),
     events: [],
@@ -34,9 +34,7 @@
     selEv: null,
     loading: false,
   };
-  { const v = store.get("agenda-view");
-    if (v === "week" || v === "month" || v === "day") S.view = v;
-    else if (window.matchMedia("(max-width: 640px)").matches) S.view = "day"; }
+
   try { const h = JSON.parse(store.get("agenda-hidden") || "[]"); if (Array.isArray(h)) S.hidden = new Set(h); } catch (e) {}
 
   // ---------- Supabase ----------
@@ -241,8 +239,14 @@
     if (cluster.length) flush();
     return out;
   }
+  let gridKey_ = "", keepScroll = 0;
   function renderTimeGrid(days, map) {
-    const board = $("board"); board.replaceChildren();
+    const board = $("board");
+    const old = board.querySelector(".tg");
+    const key = days[0] + "/" + days.length;
+    keepScroll = old && key === gridKey_ ? old.scrollLeft : -1; // -1 : nouvelle semaine
+    gridKey_ = key;
+    board.replaceChildren();
     const [a, b] = hourRange(days, map), t = todayStr(), H = (b - a) * HH;
     const isOff = (k) => { const g = parse(k).getDay(); return g === 0 || g === 6; };
     const inner = el("div", { class: "tg-inner" + (days.length > 1 ? " multi" : ""), style: "--n:" + days.length + ";--hh:" + HH + "px" });
@@ -287,8 +291,14 @@
       }
       inner.append(col);
     }
-    board.append(el("div", { class: "tg" }, inner),
-      el("p", { class: "hint", text: "Cliquez sur un créneau vide pour ajouter un événement à cette heure." }));
+    const tg = el("div", { class: "tg" }, inner);
+    board.append(tg, el("p", { class: "hint", text: "Cliquez sur un créneau vide pour ajouter un événement à cette heure." }));
+    if (keepScroll >= 0) tg.scrollLeft = keepScroll;
+    else if (tg.scrollWidth > tg.clientWidth) {
+      // Nouvelle semaine sur petit écran : amener le jour sélectionné (ou aujourd'hui) en vue.
+      const target = inner.querySelector(".tg-head.sel") || inner.querySelector(".tg-head.today");
+      if (target) tg.scrollLeft = Math.max(0, target.offsetLeft - 56);
+    }
   }
 
   // ---------- volet latéral ----------
@@ -477,7 +487,7 @@
     render();
   }
   function setView(v) {
-    S.view = v; store.set("agenda-view", v);
+    S.view = v;
     S.cursor = parse(S.selected);
     render();
   }
