@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agenda CAPES</title>
+<meta name="description" content="Calendrier partagé du groupe de préparation : cours, révisions, écrits et oraux blancs, épreuves.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main class="login" id="login" hidden>
+  <form id="loginForm" novalidate>
+    <h1>Agenda <span>CAPES</span></h1>
+    <p>Entrez le code du groupe pour ouvrir le calendrier partagé.</p>
+    <div class="field">
+      <label for="l-name">Votre prénom</label>
+      <input id="l-name" autocomplete="given-name" maxlength="40" required>
+    </div>
+    <div class="field">
+      <label for="l-code">Code du groupe</label>
+      <input id="l-code" type="password" autocomplete="current-password" required>
+    </div>
+    <p class="err" id="l-err" role="alert" hidden></p>
+    <button class="btn primary" id="l-go" type="submit">Ouvrir le calendrier</button>
+  </form>
+</main>
+
+<div class="wrap" id="app" hidden>
+  <header class="top">
+    <div class="brand">
+      <h1>Agenda <span>CAPES</span></h1>
+      <p>Le calendrier partagé du groupe : cours, révisions, écrits et oraux blancs, épreuves.</p>
+    </div>
+    <div class="people">
+      <div class="me" id="people" aria-live="polite"></div>
+      <button class="btn ghost" id="logout">Se déconnecter</button>
+    </div>
+  </header>
+
+  <div class="toolbar" role="toolbar" aria-label="Navigation du calendrier">
+    <div class="nav">
+      <button class="btn icon-btn" id="prev" aria-label="Période précédente">‹</button>
+      <button class="btn icon-btn" id="next" aria-label="Période suivante">›</button>
+      <button class="btn" id="today">Aujourd’hui</button>
+      <h2 class="period" id="period" aria-live="polite"></h2>
+    </div>
+    <div class="actions">
+      <div class="seg" role="group" aria-label="Affichage">
+        <button id="v-month" aria-pressed="true">Mois</button>
+        <button id="v-week" aria-pressed="false">Semaine</button>
+        <button id="v-day" aria-pressed="false">Jour</button>
+      </div>
+      <button class="btn" id="export" hidden>Exporter .ics</button>
+      <button class="btn primary" id="add">+ Nouvel événement</button>
+    </div>
+  </div>
+
+  <div class="filters" id="filters" aria-label="Filtrer par type"></div>
+  <div class="status" id="status" role="status" hidden></div>
+
+  <div class="layout">
+    <section class="board" id="board" aria-label="Calendrier"></section>
+    <aside>
+      <section class="card" id="daycard" aria-labelledby="dayTitle">
+        <div class="head">
+          <h2 id="dayTitle"></h2>
+          <div class="actions">
+            <button class="btn" id="hourly">Heure par heure</button>
+            <button class="btn" id="addDay">+ Ajouter</button>
+          </div>
+        </div>
+        <div class="stack" id="dayList"></div>
+      </section>
+      <section class="card" aria-labelledby="prepTitle">
+        <h3 id="prepTitle">À préparer avant les révisions</h3>
+        <div class="stack" id="prepList"></div>
+      </section>
+      <section class="card" aria-labelledby="cdTitle">
+        <h3 id="cdTitle">Prochaine épreuve</h3>
+        <div id="countdown"></div>
+      </section>
+      <section class="card" aria-labelledby="upTitle">
+        <h3 id="upTitle">À venir</h3>
+        <div class="stack" id="upcoming"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<div class="backdrop" id="backdrop" hidden>
+  <form class="modal" id="form" role="dialog" aria-modal="true" aria-labelledby="formTitle" novalidate>
+    <h2 id="formTitle">Nouvel événement</h2>
+    <div class="field">
+      <label for="f-title">Intitulé</label>
+      <input id="f-title" required maxlength="120" placeholder="Ex. Révision – histoire médiévale">
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="f-type">Type</label>
+        <select id="f-type"></select>
+      </div>
+      <div class="field">
+        <label for="f-owner">Responsable (vide = tout le groupe)</label>
+        <input id="f-owner" list="names" maxlength="40" placeholder="Tout le groupe">
+        <datalist id="names"></datalist>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="f-date">Date</label>
+        <input id="f-date" type="date" required>
+      </div>
+      <div class="field">
+        <label for="f-start">Début</label>
+        <input id="f-start" type="time">
+      </div>
+      <div class="field">
+        <label for="f-end">Fin</label>
+        <input id="f-end" type="time">
+      </div>
+    </div>
+    <div class="field" id="repeatField">
+      <label for="f-repeat">Répéter chaque semaine jusqu’au (facultatif)</label>
+      <input id="f-repeat" type="date">
+    </div>
+    <div class="field">
+      <label for="f-place">Lieu ou lien visio</label>
+      <input id="f-place" maxlength="200" placeholder="Ex. BU salle 2, ou lien de réunion">
+    </div>
+    <div class="field">
+      <label for="f-prep">À préparer avant la séance (une tâche par ligne)</label>
+      <textarea id="f-prep" maxlength="3000" placeholder="Relire le CM du 1er décembre&#10;Faire une fiche sur les sources&#10;Préparer un plan de dissertation"></textarea>
+    </div>
+    <div class="field">
+      <label for="f-notes">Notes</label>
+      <textarea id="f-notes" maxlength="2000" placeholder="Chapitres à revoir, sujet, documents à apporter…"></textarea>
+    </div>
+    <p class="byline" id="f-by" hidden></p>
+    <p class="err" id="f-err" role="alert" hidden></p>
+    <div class="foot">
+      <button type="button" class="btn danger" id="f-del" hidden>Supprimer</button>
+      <div>
+        <button type="button" class="btn ghost" id="f-cancel">Annuler</button>
+        <button type="submit" class="btn primary" id="f-save">Enregistrer</button>
+      </div>
+    </div>
+  </form>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
