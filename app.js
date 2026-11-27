@@ -31,6 +31,7 @@
     code: store.get("agenda-code"),
     me: store.get("agenda-name") || "",
     editing: null,
+    selEv: null,
     loading: false,
   };
   { const v = store.get("agenda-view"); if (v === "week" || v === "month" || v === "day") S.view = v; }
@@ -147,7 +148,7 @@
   }
 
   function pill(e) {
-    return el("button", { class: "pill", style: typeColor(e.type), title: e.title, onclick: (ev) => { ev.stopPropagation(); openForm(e); } },
+    return el("button", Object.assign({ class: "pill" + selCls(e), style: typeColor(e.type), title: e.title }, evAttrs(e)),
       e.start ? el("time", { text: e.start }) : null, e.title);
   }
 
@@ -200,7 +201,7 @@
     meta.append(e.owner ? el("span", { class: "who" }, initials(e.owner), e.owner) : el("span", { text: "Tout le groupe" }));
     if (e.place) meta.append(el("span", { text: e.place }));
     if (e.prep.length) meta.append(el("span", { text: "À préparer " + e.prep.filter((p) => p.done).length + "/" + e.prep.length }));
-    return el("button", { class: "ev", style: typeColor(e.type), onclick: () => openForm(e) },
+    return el("button", Object.assign({ class: "ev" + selCls(e), style: typeColor(e.type) }, evAttrs(e)),
       el("span", { class: "t", text: e.title }), meta);
   }
 
@@ -271,12 +272,12 @@
         const e = it.e;
         const top = ((Math.max(it.s, a * 60) - a * 60) / 60) * HH;
         const h = Math.max(22, ((Math.min(it.en, b * 60) - Math.max(it.s, a * 60)) / 60) * HH - 2);
-        col.append(el("button", {
-          class: "tg-ev" + (h < 40 ? " short" : h < 72 ? " mid" : ""),
+        col.append(el("button", Object.assign({
+          class: "tg-ev" + (h < 40 ? " short" : h < 72 ? " mid" : "") + selCls(e),
           style: typeColor(e.type) + ";top:" + top + "px;height:" + h + "px;left:calc(" + (it.col / it.cols) * 100 + "% + 2px);width:calc(" + 100 / it.cols + "% - 4px)",
           "aria-label": timeRange(e) + ", " + e.title + ", " + (TYPE_LABEL[e.type] || "Autre") + (e.place ? ", " + e.place : ""),
-          title: e.title, onclick: () => openForm(e),
-        }, el("time", { text: timeRange(e) }), el("span", { class: "t", text: e.title }), h >= 66 && e.place ? el("span", { class: "pl", text: e.place }) : null));
+          title: e.title,
+        }, evAttrs(e)), el("time", { text: timeRange(e) }), el("span", { class: "t", text: e.title }), h >= 66 && e.place ? el("span", { class: "pl", text: e.place }) : null));
       }
       if (k === t) {
         const now = new Date(), m = now.getHours() * 60 + now.getMinutes();
@@ -290,11 +291,8 @@
 
   // ---------- volet latéral ----------
   function renderSide(map) {
-    const d = parse(S.selected);
-    $("dayTitle").textContent = cap(fLong.format(d));
-    const list = map.get(S.selected) || [];
-    $("dayList").replaceChildren(...(list.length ? list.map((e) => evCard(e, false))
-      : [el("p", { class: "empty", text: "Rien de prévu ce jour. Ajoutez une séance de travail ou un oral blanc." })]));
+    renderDayList(map);
+    renderEvCard();
 
     const t = todayStr();
     renderPrep(t);
@@ -318,6 +316,13 @@
     }) : [el("p", { class: "empty", text: "Aucun événement à venir." })]));
   }
 
+  function renderDayList(map) {
+    $("dayTitle").textContent = cap(fLong.format(parse(S.selected)));
+    const list = map.get(S.selected) || [];
+    $("dayList").replaceChildren(...(list.length ? list.map((e) => evCard(e, false))
+      : [el("p", { class: "empty", text: "Rien de prévu ce jour. Ajoutez une séance de travail ou un oral blanc." })]));
+  }
+
   function renderPrep(t) {
     const box = $("prepList");
     const list = S.events.filter((e) => e.date >= t && (e.type === "revision" || e.prep.length)).sort(cmp).slice(0, 5);
@@ -329,7 +334,7 @@
       const done = e.prep.filter((p) => p.done).length, n = e.prep.length;
       const card = el("div", { class: "prep", style: typeColor(e.type) },
         el("div", { class: "ph" },
-          el("button", { text: e.title, onclick: () => openForm(e) }),
+          el("button", Object.assign({ class: selCls(e).trim() || null, text: e.title }, evAttrs(e))),
           n ? el("span", { class: "count" + (done === n ? " done" : ""), text: done + "/" + n }) : null),
         el("span", { class: "when", text: fLong.format(parse(e.date)) + " · " + timeRange(e) }));
       if (n) {
@@ -341,20 +346,99 @@
             el("span", { text: p.text })));
         });
       } else {
-        card.append(el("button", { class: "linkbtn", text: "+ Indiquer ce qu’il faut préparer", onclick: () => openForm(e, null, null, true) }));
+        card.append(el("button", { class: "linkbtn", text: "+ Indiquer ce qu’il faut préparer", onclick: () => { pick(e); setTimeout(() => { const i = $("evAddInput"); if (i) i.focus(); }, 0); } }));
       }
       return card;
     }));
   }
   const prepBusy = new Set();
-  async function togglePrep(e, i, box) {
-    if (prepBusy.has(e.id)) { box.checked = !box.checked; return; }
+  async function savePrep(e, prep, failMsg) {
+    if (prepBusy.has(e.id)) { render(); return false; }
     prepBusy.add(e.id);
-    const prep = e.prep.map((p, j) => ({ text: p.text, done: j === i ? box.checked : p.done }));
     e.prep = prep; render();
-    try { await rpc("set_prep", { p_code: S.code, p_id: e.id, p_prep: prep }); }
-    catch (err) { toast("La case n’a pas pu être enregistrée. Réessayez."); await load(); }
+    try { await rpc("set_prep", { p_code: S.code, p_id: e.id, p_prep: prep }); return true; }
+    catch (err) { toast(failMsg); await load(); return false; }
     finally { prepBusy.delete(e.id); }
+  }
+  function togglePrep(e, i, box) {
+    return savePrep(e, e.prep.map((p, j) => ({ text: p.text, done: j === i ? box.checked : p.done })), "La case n’a pas pu être enregistrée. Réessayez.");
+  }
+
+  // ---------- événement sélectionné ----------
+  function selCls(e) { return e.id === S.selEv ? " is-sel" : ""; }
+  function evAttrs(e) {
+    return {
+      "data-ev": e.id,
+      "aria-pressed": String(e.id === S.selEv),
+      onclick: (ev) => { ev.stopPropagation(); pick(e); },
+      ondblclick: (ev) => { ev.stopPropagation(); openForm(e); },
+    };
+  }
+  // Sélection sans reconstruire le calendrier : le double-clic doit retomber sur le même bouton.
+  function pick(e) {
+    S.selEv = e.id;
+    document.querySelectorAll("[data-ev]").forEach((n) => {
+      const on = n.getAttribute("data-ev") === e.id;
+      n.classList.toggle("is-sel", on); n.setAttribute("aria-pressed", String(on));
+    });
+    if (S.selected !== e.date) {
+      S.selected = e.date;
+      document.querySelectorAll(".cell.sel").forEach((c) => { c.classList.remove("sel"); c.setAttribute("aria-selected", "false"); });
+      const b = document.querySelector('.daynum[data-day="' + e.date + '"]');
+      if (b) { b.parentElement.classList.add("sel"); b.parentElement.setAttribute("aria-selected", "true"); }
+      renderDayList(byDay());
+    }
+    renderEvCard();
+    if (window.matchMedia("(max-width: 960px)").matches) $("evcard").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function unpick() { S.selEv = null; render(); }
+
+  function renderEvCard() {
+    const box = $("evcard");
+    const e = S.events.find((x) => x.id === S.selEv);
+    if (!e) { box.hidden = true; box.replaceChildren(); return; }
+    box.hidden = false;
+    box.setAttribute("style", typeColor(e.type));
+    const done = e.prep.filter((p) => p.done).length, n = e.prep.length;
+    const facts = el("dl", { class: "facts" },
+      el("dt", { text: "Quand" }), el("dd", { text: cap(fFull.format(parse(e.date))) + " · " + timeRange(e) }),
+      el("dt", { text: "Responsable" }), el("dd", null, e.owner ? el("span", { class: "who" }, initials(e.owner), " " + e.owner) : "Tout le groupe"),
+      e.place ? el("dt", { text: "Lieu" }) : null, e.place ? el("dd", { text: e.place }) : null);
+    const list = el("div", { class: "stack tight" });
+    e.prep.forEach((p, i) => {
+      const id = "evprep-" + i;
+      list.append(el("div", { class: "todo-row" },
+        el("label", { class: "todo" + (p.done ? " done" : ""), for: id },
+          el("input", { type: "checkbox", id, checked: p.done, onchange: (ev) => togglePrep(e, i, ev.target) }),
+          el("span", { text: p.text })),
+        el("button", { class: "x", "aria-label": "Retirer la tâche « " + p.text + " »", text: "×",
+          onclick: () => savePrep(e, e.prep.filter((_, j) => j !== i), "La tâche n’a pas pu être retirée. Réessayez.") })));
+    });
+    if (!n) list.append(el("p", { class: "empty", text: "Rien à préparer pour l’instant. Ajoutez la première tâche ci-dessous." }));
+    const input = el("input", { id: "evAddInput", maxlength: "200", placeholder: "Ex. Relire le CM du 1er décembre", "aria-label": "Nouvelle tâche à préparer" });
+    const add = el("form", { class: "addtask", onsubmit: async (ev) => {
+      ev.preventDefault();
+      const text = input.value.trim();
+      if (!text) { input.focus(); return; }
+      if (e.prep.length >= 40) { toast("40 tâches au maximum par séance."); return; }
+      const ok = await savePrep(e, e.prep.concat([{ text, done: false }]), "La tâche n’a pas pu être ajoutée. Réessayez.");
+      if (ok) { const i = $("evAddInput"); if (i) i.focus(); }
+    } }, input, el("button", { class: "btn", type: "submit", text: "Ajouter" }));
+    box.replaceChildren(
+      el("div", { class: "head" },
+        el("span", { class: "tag", text: TYPE_LABEL[e.type] || "Autre" }),
+        el("button", { class: "btn ghost icon-btn", "aria-label": "Fermer", text: "×", onclick: unpick })),
+      el("h2", { class: "evtitle", text: e.title }),
+      facts,
+      el("div", { class: "head" },
+        el("h3", { text: "À préparer" }),
+        n ? el("span", { class: "count" + (done === n ? " done" : ""), text: done + "/" + n }) : null),
+      n ? el("div", { class: "bar", "aria-hidden": "true" }, el("i", { style: "width:" + Math.round((done / n) * 100) + "%" })) : null,
+      list, add,
+      e.notes ? el("div", { class: "notes" }, el("h3", { text: "Notes" }), el("p", { text: e.notes })) : null,
+      el("div", { class: "evactions" },
+        el("button", { class: "btn primary", text: "Modifier l’événement", onclick: () => openForm(e) }),
+        el("span", { class: "hint-inline", text: "ou double-cliquez sur l’événement" })));
   }
 
   function render() {
@@ -445,7 +529,10 @@
   F("cancel").onclick = closeForm;
   $("backdrop").addEventListener("mousedown", (ev) => { if (ev.target === $("backdrop")) closeForm(); });
   document.addEventListener("keydown", (ev) => {
-    if ($("backdrop").hidden) return;
+    if ($("backdrop").hidden) {
+      if (ev.key === "Escape" && S.selEv && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) unpick();
+      return;
+    }
     if (ev.key === "Escape") { ev.preventDefault(); closeForm(); }
     if (ev.key === "Tab") {
       const f = [...$("form").querySelectorAll("input,select,textarea,button")].filter((x) => !x.disabled && x.offsetParent !== null);
@@ -495,6 +582,7 @@
     const b = F("del");
     if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Confirmer la suppression"; return; }
     try {
+      if (S.selEv === S.editing) S.selEv = null;
       await rpc("delete_event", { p_code: S.code, p_id: S.editing });
       closeForm(); toast("Événement supprimé");
       await load();

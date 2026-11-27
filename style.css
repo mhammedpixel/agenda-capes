@@ -315,3 +315,26 @@ aside { display: grid; gap: 16px; min-width: 0; }
 .login h1 { font-family: var(--font-display); font-weight: 800; font-size: 2rem; margin: 0; line-height: 1.05; }
 .login h1 span { color: var(--accent); }
 .login p { margin: 0; color: var(--muted); }
+
+/* Événement sélectionné */
+.is-sel { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 2; }
+.pill.is-sel, .tg-ev.is-sel { background: color-mix(in srgb, var(--c) 32%, var(--surface)); }
+.evcard { border-top: 4px solid var(--c); gap: 12px; }
+.evcard .evtitle { font-family: var(--font-display); font-weight: 600; font-size: 1.3rem; line-height: 1.2; margin: 0; overflow-wrap: anywhere; text-transform: none; }
+.evcard .head .icon-btn { width: 32px; height: 32px; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: .9rem; }
+.facts dt { color: var(--muted); font-weight: 700; font-size: .8rem; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts .who { display: inline-flex; align-items: center; gap: 6px; }
+.facts .who .ini { width: 20px; height: 20px; font-size: .55rem; border: 0; margin: 0; }
+.stack.tight { gap: 4px; }
+.todo-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.todo-row .x { border: 0; background: transparent; color: var(--muted); font-size: 1.1rem; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+.todo-row .x:hover { color: var(--t-epreuve); background: var(--accent-soft); }
+.addtask { display: flex; gap: 8px; }
+.addtask input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--paper); }
+.evcard .count { font-size: .78rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.evcard .count.done { color: var(--t-revision); }
+.notes p { margin: 4px 0 0; white-space: pre-wrap; font-size: .9rem; overflow-wrap: anywhere; }
+.evactions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hint-inline { font-size: .8rem; color: var(--muted); }
