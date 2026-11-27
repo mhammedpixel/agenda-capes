@@ -21,6 +21,13 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
+  // Session (code + activité) : propre à l'onglet, effacée quand l'onglet ou la fenêtre est fermé.
+  const sess = {
+    get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+    del(k) { try { sessionStorage.removeItem(k); } catch (e) {} },
+  };
+  store.del("agenda-code"); store.del("agenda-active"); // anciennes versions : le code était gardé dans le navigateur
 
   const S = {
     view: "week", // vue affichée à chaque ouverture du site
@@ -28,7 +35,7 @@
     selected: ymd(new Date()),
     events: [],
     hidden: new Set(),
-    code: store.get("agenda-code"),
+    code: sess.get("agenda-code"),
     me: store.get("agenda-name") || "",
     editing: null,
     selEv: null,
@@ -719,9 +726,32 @@
     } finally { S.loading = false; }
   }
 
-  function showApp() { $("login").hidden = true; $("app").hidden = false; render(); load(); }
+  function showApp() { lastSaved = 0; touch(); $("login").hidden = true; $("app").hidden = false; render(); load(); }
+  // ---------- expiration après inactivité ----------
+  const IDLE_MS = 10 * 60 * 1000; // 10 minutes sans clic, touche ni défilement
+  const IDLE_MSG = "Session fermée après 10 minutes d’inactivité. Entrez le code pour revenir au calendrier.";
+  let lastSaved = 0;
+  function touch() {
+    if (!S.code) return;
+    const now = Date.now();
+    S.lastActive = now;
+    if (now - lastSaved > 15000) { lastSaved = now; sess.set("agenda-active", String(now)); }
+  }
+  function lastActivity() {
+    return Math.max(S.lastActive || 0, +sess.get("agenda-active") || 0);
+  }
+  function checkIdle() {
+    if (S.code && Date.now() - lastActivity() > IDLE_MS) logout(IDLE_MSG);
+  }
+  ["pointerdown", "keydown", "wheel", "touchstart", "scroll"].forEach((t) =>
+    window.addEventListener(t, touch, { passive: true, capture: true }));
+  setInterval(checkIdle, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkIdle(); });
+
   function logout(msg) {
-    S.code = null; store.del("agenda-code");
+    S.code = null; sess.del("agenda-code"); sess.del("agenda-active");
+    $("backdrop").hidden = true; S.editing = null; S.clip = null; S.selEv = null;
+    document.body.classList.remove("pasting");
     $("app").hidden = true; $("login").hidden = false;
     $("l-name").value = S.me;
     $("l-code").value = "";
@@ -740,7 +770,7 @@
     try {
       const rows = await rpc("list_events", { p_code: code });
       S.code = code; S.me = name;
-      store.set("agenda-code", code); store.set("agenda-name", name);
+      sess.set("agenda-code", code); store.set("agenda-name", name);
       S.events = (Array.isArray(rows) ? rows : []).map(clean);
       showApp();
     } catch (e) {
@@ -758,6 +788,7 @@
     $("l-err").hidden = false;
     $("l-err").textContent = "Le site n’est pas encore relié à sa base de données (fichier config.js à remplir).";
     $("l-go").disabled = true;
-  } else if (S.code) showApp();
+  } else if (S.code && Date.now() - (+sess.get("agenda-active") || 0) > IDLE_MS) logout(IDLE_MSG);
+  else if (S.code) showApp();
   else logout();
 })();
