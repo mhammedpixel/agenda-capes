@@ -34,7 +34,9 @@
     selEv: null,
     loading: false,
   };
-  { const v = store.get("agenda-view"); if (v === "week" || v === "month" || v === "day") S.view = v; }
+  { const v = store.get("agenda-view");
+    if (v === "week" || v === "month" || v === "day") S.view = v;
+    else if (window.matchMedia("(max-width: 640px)").matches) S.view = "day"; }
   try { const h = JSON.parse(store.get("agenda-hidden") || "[]"); if (Array.isArray(h)) S.hidden = new Set(h); } catch (e) {}
 
   // ---------- Supabase ----------
@@ -424,7 +426,7 @@
       const ok = await savePrep(e, e.prep.concat([{ text, done: false }]), "La tâche n’a pas pu être ajoutée. Réessayez.");
       if (ok) { const i = $("evAddInput"); if (i) i.focus(); }
     } }, input, el("button", { class: "btn", type: "submit", text: "Ajouter" }));
-    box.replaceChildren(
+    box.replaceChildren(...[
       el("div", { class: "head" },
         el("span", { class: "tag", text: TYPE_LABEL[e.type] || "Autre" }),
         el("button", { class: "btn ghost icon-btn", "aria-label": "Fermer", text: "×", onclick: unpick })),
@@ -438,7 +440,8 @@
       e.notes ? el("div", { class: "notes" }, el("h3", { text: "Notes" }), el("p", { text: e.notes })) : null,
       el("div", { class: "evactions" },
         el("button", { class: "btn primary", text: "Modifier l’événement", onclick: () => openForm(e) }),
-        el("span", { class: "hint-inline", text: "ou double-cliquez sur l’événement" })));
+        el("span", { class: "hint-inline", text: "ou double-cliquez sur l’événement" })),
+    ].filter(Boolean));
   }
 
   function render() {
