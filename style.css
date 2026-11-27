@@ -373,3 +373,15 @@ button, .tg-col, .cell { touch-action: manipulation; }
 /* La colonne des heures reste visible quand on fait défiler la semaine */
 .tg-corner, .tg-lbl, .tg-gutter { position: sticky; left: 0; z-index: 4; background: var(--surface); }
 .tg-gutter { box-shadow: 1px 0 0 var(--line); }
+
+/* Copier / coller */
+.clipbar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  background: var(--accent); color: var(--accent-ink); border-radius: var(--radius); padding: 10px 12px;
+}
+.clipbar p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.clipbar .btn { background: var(--accent-ink); color: var(--accent); border-color: transparent; }
+body.pasting .tg-col:hover { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
+body.pasting .cell:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+body.pasting .cell, body.pasting .tg-col { cursor: copy; }

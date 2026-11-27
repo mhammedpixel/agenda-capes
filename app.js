@@ -32,6 +32,7 @@
     me: store.get("agenda-name") || "",
     editing: null,
     selEv: null,
+    clip: null, // événement copié, en attente d’être collé
     loading: false,
   };
 
@@ -272,7 +273,9 @@
         const r = col.getBoundingClientRect();
         const m = a * 60 + Math.max(0, Math.floor(((ev.clientY - r.top) / HH) * 2)) * 30;
         S.selected = k;
-        openForm(null, k, hm(Math.min(m, 23 * 60 + 30)));
+        const at = hm(Math.min(m, 23 * 60 + 30));
+        if (S.clip) pasteAt(k, S.clip.start ? at : "");
+        else openForm(null, k, at);
       });
       for (const it of layoutDay(map.get(k) || [])) {
         const e = it.e;
@@ -449,6 +452,9 @@
       list, add,
       e.notes ? el("div", { class: "notes" }, el("h3", { text: "Notes" }), el("p", { text: e.notes })) : null,
       el("div", { class: "evactions" },
+        el("button", { class: "btn", text: "Copier", title: "Copier puis toucher un autre jour ou créneau (Ctrl+C / Ctrl+V)", onclick: () => copyEvent(e) }),
+        el("button", { class: "btn", text: "Copier à la semaine suivante", onclick: () => pasteAt(ymd(addDays(parse(e.date), 7)), e.start, e) })),
+      el("div", { class: "evactions" },
         el("button", { class: "btn primary", text: "Modifier l’événement", onclick: () => openForm(e) }),
         el("span", { class: "hint-inline", text: "ou double-cliquez sur l’événement" })),
     ].filter(Boolean));
@@ -471,11 +477,56 @@
     }
     $("export").hidden = !S.events.length;
     renderFilters();
+    renderClipBar();
     renderSide(map);
     renderPeople();
   }
 
+  // ---------- copier / coller ----------
+  function copyEvent(e) {
+    S.clip = { title: e.title, type: e.type, start: e.start, end: e.end, owner: e.owner, place: e.place, notes: e.notes,
+      prep: e.prep.map((p) => ({ text: p.text, done: false })) };
+    renderClipBar();
+  }
+  function cancelCopy() { S.clip = null; renderClipBar(); }
+  function renderClipBar() {
+    const bar = $("clipbar");
+    document.body.classList.toggle("pasting", !!S.clip);
+    $("addDay").textContent = S.clip ? "Coller ce jour" : "+ Ajouter";
+    if (!S.clip) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.replaceChildren(
+      el("p", null, el("b", { text: "« " + S.clip.title + " »" }), " copié (" + timeRange(S.clip) + "). ",
+        S.view === "month" ? "Touchez un jour pour le coller." : "Touchez un créneau pour le coller à cette heure."),
+      el("button", { class: "btn", text: "Terminer", onclick: cancelCopy }));
+  }
+  // Crée une copie de `src` (ou du presse-papiers) le jour `date`, à l'heure `start` en gardant la durée.
+  let pasting = false;
+  async function pasteAt(date, start, src) {
+    const c = src || S.clip;
+    if (!c || pasting) return;
+    let end = "";
+    if (start && c.start) {
+      const dur = c.end ? mins(c.end) - mins(c.start) : 60;
+      end = hm(Math.min(mins(start) + Math.max(dur, 15), 23 * 60 + 59));
+    }
+    const body = { title: c.title, date, start: start || "", end: start ? end : "", type: c.type, owner: c.owner,
+      place: c.place, notes: c.notes, prep: c.prep.map((p) => ({ text: p.text, done: false })), by: S.me };
+    pasting = true;
+    try {
+      const id = await rpc("save_event", { p_code: S.code, p_event: body });
+      S.selEv = typeof id === "string" ? id : S.selEv;
+      S.selected = date; S.cursor = parse(date);
+      toast("Copié le " + fLong.format(parse(date)) + (start ? " à " + start : ""));
+      await load();
+    } catch (e) {
+      if (e.badCode) logout("Le code du groupe a changé. Entrez le nouveau code.");
+      else toast("La copie n’a pas pu être enregistrée. Réessayez.");
+    } finally { pasting = false; }
+  }
+
   function select(key) {
+    if (S.clip) { S.selected = key; pasteAt(key, S.clip.start); return; }
     S.selected = key;
     render();
     if (window.matchMedia("(max-width: 960px)").matches) $("daycard").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -500,7 +551,7 @@
   $("v-day").onclick = () => setView("day");
   $("hourly").onclick = () => setView("day");
   $("add").onclick = () => openForm(null, S.selected);
-  $("addDay").onclick = () => openForm(null, S.selected);
+  $("addDay").onclick = () => (S.clip ? pasteAt(S.selected, S.clip.start) : openForm(null, S.selected));
 
   // ---------- fiche événement ----------
   const F = (id) => $("f-" + id);
@@ -543,7 +594,17 @@
   $("backdrop").addEventListener("mousedown", (ev) => { if (ev.target === $("backdrop")) closeForm(); });
   document.addEventListener("keydown", (ev) => {
     if ($("backdrop").hidden) {
-      if (ev.key === "Escape" && S.selEv && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) unpick();
+      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+      const mod = ev.ctrlKey || ev.metaKey;
+      const textSel = String(window.getSelection() || "");
+      if (mod && ev.key.toLowerCase() === "c" && S.selEv && !textSel) {
+        const e = S.events.find((x) => x.id === S.selEv);
+        if (e) { ev.preventDefault(); copyEvent(e); }
+      } else if (mod && ev.key.toLowerCase() === "v" && S.clip) {
+        ev.preventDefault(); pasteAt(S.selected, S.clip.start);
+      } else if (ev.key === "Escape") {
+        if (S.clip) cancelCopy(); else if (S.selEv) unpick();
+      }
       return;
     }
     if (ev.key === "Escape") { ev.preventDefault(); closeForm(); }
